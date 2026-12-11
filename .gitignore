@@ -1,0 +1,11 @@
+# Data never lives in this public repo: it's written to the private
+# sqltechhead/home-data-platform-data repo by GitHub Actions.
+data/
+*.duckdb
+*.duckdb.wal
+*.parquet
+.env
+__pycache__/
+.venv/
+.pytest_cache/
+*.egg-info/
