@@ -1,0 +1,61 @@
+name: Daily ingest
+
+# Pulls each source into Parquet and commits it to the PRIVATE data repo.
+# Nothing personal is written to this public repo or printed in its (public) logs:
+# every personal value is a secret, so GitHub masks it.
+on:
+  schedule:
+    - cron: '23 6 * * *' # daily, early morning UTC
+  workflow_dispatch:
+    inputs:
+      backfill_days:
+        description: 'Days to load for a source with no data yet'
+        default: '30'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the private data repo
+        uses: actions/checkout@v4
+        with:
+          repository: sqltechhead/home-data-platform-data
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: data
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - run: pip install .
+
+      - name: Ingest
+        env:
+          BACKFILL_DAYS: ${{ inputs.backfill_days || '30' }}
+          OCTOPUS_API_KEY: ${{ secrets.OCTOPUS_API_KEY }}
+          OCTOPUS_MPAN: ${{ secrets.OCTOPUS_MPAN }}
+          OCTOPUS_SERIAL: ${{ secrets.OCTOPUS_SERIAL }}
+          WEATHER_LATITUDE: ${{ secrets.WEATHER_LATITUDE }}
+          WEATHER_LONGITUDE: ${{ secrets.WEATHER_LONGITUDE }}
+        run: python -m ingest.run --data-dir data --backfill-days "$BACKFILL_DAYS"
+
+      - name: Commit new data to the private repo
+        working-directory: data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "No new data"; exit 0; fi
+          git commit -q -m "Ingest $(date -u +%Y-%m-%d)"
+          git push -q
